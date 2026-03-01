@@ -355,7 +355,7 @@ def draw_spray():
 
 def draw_obstacle(obs):
     obs_type = obs['type']
-    x, y = obs['y'], obs['x']
+    x, y = obs['x'], obs['y']
     w, h = obs['width'], obs['height']
     
     shadow = pygame.Surface((w + 10, h // 2 + 5), pygame.SRCALPHA)
