@@ -4,11 +4,13 @@ A fun, nostalgic arcade-style surfing game built with Pygame. Dodge obstacles, r
 
 ## 🎮 Features
 
+- **🤖 Demo Mode**: Watch an intelligent AI auto-pilot navigate the game automatically
 - **🌐 Multilingual Support**: Play in English, German, or Spanish with language selection at startup
 - **🎵 90s Vibes**: Procedurally generated music and authentic retro sound effects
-- **📈 Dynamic Difficulty**: 6 progressive difficulty levels that increase as your score grows
+- **📈 Dynamic Difficulty**: 6 progressive difficulty levels with increasing challenge
+  - **Level 6 Exclusive**: Obstacles move laterally (seitlich) as they approach for ultimate challenge!
 - **✨ Particle Effects**: Water spray, collision explosions, and twinkling stars
-- **🎨 Colorful Visuals**: Gradient skies, animated waves, and detailed character animation
+- **🎨 Colorful Visuals**: Gradient skies, animated waves, expressive surfer character with pulsing smile
 - **🏆 Progressive Obstacles**: Sharks, jellyfish, boats, and massive tankers to dodge
 
 ## 📋 Requirements
@@ -38,12 +40,18 @@ When you start the game, you'll be presented with a language selection screen:
 - Use **↑ Arrow Up** and **↓ Arrow Down** to select your language
 - Press **ENTER** to confirm and proceed to the game
 
+### Main Menu
+Choose your play style:
+- **PLAY**: Control the surfer manually with keyboard
+- **DEMO AUTO-PILOT**: Watch the AI navigate automatically (great for learning strategies!)
+- Use **↑/↓ Arrow Keys** to select
+- Press **ENTER** to start
+
 ### Game Controls
-- **↑ Arrow Up**: Move surfer up
-- **↓ Arrow Down**: Move surfer down  
-- **← Arrow Left**: Move surfer left
-- **→ Arrow Right**: Move surfer right
-- **ENTER**: Start the game (from welcome screen)
+- **↑ Arrow Up**: Move surfer up (or AI auto-pilots)
+- **↓ Arrow Down**: Move surfer down (or AI auto-pilots)
+- **← Arrow Left**: Move surfer left (or AI auto-pilots)
+- **→ Arrow Right**: Move surfer right (or AI auto-pilots)
 - **R**: Restart the game (from game over/victory screen)
 - **Q**: Quit the game anytime
 
@@ -83,7 +91,7 @@ The game automatically scales in difficulty as you progress:
 | 3     | 350-550   | 6.5x  | Fast      |
 | 4     | 550-750   | 8.0x  | Very Fast |
 | 5     | 750-900   | 10.0x | Extreme   |
-| 6     | 900+      | 12.0x | Insane    |
+| 6     | 900+      | 12.0x | Insane    | **OBSTACLES WOBBLE LATERALLY!** 🌊 |
 
 ## 🔊 Audio Features
 
@@ -120,14 +128,17 @@ All UI elements, instructions, and messages are dynamically translated based on 
 - Type-hinted Python code with comprehensive documentation
 
 ### Code Structure
-- ~1200 lines of well-documented Python code
+- ~1350 lines of well-documented Python code
 - Modular design with separate functions for rendering, logic, and sound
+- Intelligent AI steering system for demo mode (predictive collision avoidance)
 - Multilingual translation system with dynamic language selection
-- Dynamic difficulty scaling algorithm
+- Dynamic difficulty scaling algorithm with level-dependent obstacle behavior
 - 4 unique obstacle types with custom graphics
+- Animated facial expressions and character interactions
 
 ## 📝 Version History
 
+- **v1.2** (March 2026): Demo auto-pilot mode with intelligent AI steering, level 6 lateral obstacle movement, enhanced surfer facial expressions with animated smile
 - **v1.1** (March 2026): Obstacle update with new Jellyfish and Tanker designs, language selection GUI, expanded 90s sound library
 - **v1.0** (March 2026): Initial release with documentation
 
