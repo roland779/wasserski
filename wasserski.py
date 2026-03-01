@@ -2,20 +2,27 @@
 SURFER - 90s Tropical Ride
 A fun, colorful surfing game built with Pygame.
 
-The player controls a surfer navigating waves while dodging obstacles like boats, 
-buoys, rocks, logs, and sharks. The game features progressive difficulty levels, 
-procedural sound generation, and fully multilingual support.
+The player controls a surfer navigating waves while dodging dangerous ocean obstacles.
+Dodge fast sharks, colorful jellyfish, speedy boats, and massive tankers to survive!
+The game features progressive difficulty levels, procedural sound generation, and 
+fully multilingual support (English, German, Spanish).
+
+Obstacles:
+    - 🦈 Sharks: Fast and aggressive hunters of the ocean
+    - 🪼 Jellyfish: Colorful but dangerous with floating tentacles
+    - ⛴️ Boats: Classic maritime obstacles with sails
+    - 🚢 Tankers: Extra‑large, highly detailed cargo behemoths with containers, railings and smokestacks
 
 Features:
     - Dynamic obstacle spawning with difficulty scaling
     - 6 difficulty levels with increasing speed and challenges
-    - Procedurally generated music and sound effects
+    - Procedurally generated music and authentic 90s sound effects
     - Particle systems for water spray and collision effects
-    - Multilingual UI (English, German, Spanish)
-    - 90s tropical aesthetic with gradient effects
+    - Fully multilingual GUI (English, German, Spanish)
+    - 90s tropical aesthetic with gradient effects and animations
 
 Author: Game Developer
-Version: 1.0
+Version: 1.1
 """
 
 import pygame
@@ -709,16 +716,25 @@ def draw_obstacle(obs: Dict) -> None:
     
     Draws different visual representations based on obstacle type:
     - 'boat': White/gray boat hull with sail and cabin
-    - 'buoy': Concentric red and white circles
-    - 'rock': Gray ellipse with darker inner shade
-    - 'log': Brown rectangle with wood texture
+    - 'jellyfish': Pink dome body with purple tentacles and eyes
+    - 'tanker': Massive cargo ship with containers and bridge (now larger)
     - 'shark': Dark fish shape with dorsal fin and eye
     
     Args:
-        obs: Obstacle dictionary with 'type', 'x', 'y', 'width', 'height' keys
+        obs: Obstacle dictionary with 'type', 'x', 'y', 'width', 'height' keys.
+
+    Note:
+        The obstacle's ``x`` and ``y`` positions are updated by subtracting
+        floating-point speed values during gameplay.  To ensure that all
+        drawing operations and Python ``range`` calls receive integer values,
+        the coordinates are cast to ``int`` here before use.  ``w`` and ``h``
+        remain integers, but intermediate computations (e.g. container spacing)
+        may produce floats, so those are converted as needed below.
     """
     obs_type = obs['type']
-    x, y = obs['x'], obs['y']
+    # cast moving coordinates to ints for drawing routines that expect them
+    x = int(obs['x'])
+    y = int(obs['y'])
     w, h = obs['width'], obs['height']
     
     shadow = pygame.Surface((w + 10, h // 2 + 5), pygame.SRCALPHA)
@@ -738,18 +754,67 @@ def draw_obstacle(obs: Dict) -> None:
         pygame.draw.circle(screen, (30, 30, 30), (x + w // 2, y + h // 2), 6)
         pygame.draw.rect(screen, (50, 50, 50), (x + w // 2 - 15, y - 20, 30, 20))
         
-    elif obs_type == 'buoy':
-        pygame.draw.circle(screen, RED, (x + w // 2, y + h // 2), w // 2)
-        pygame.draw.circle(screen, WHITE, (x + w // 2, y + h // 2), w // 3)
-        pygame.draw.circle(screen, RED, (x + w // 2, y + h // 2), w // 5)
+    elif obs_type == 'jellyfish':
+        # Draw jellyfish bell (dome)
+        pygame.draw.ellipse(screen, (255, 100, 200), (x, y, w, h // 2))
+        pygame.draw.ellipse(screen, (255, 150, 220), (x + 5, y + 5, w - 10, h // 2 - 10))
         
-    elif obs_type == 'rock':
-        pygame.draw.ellipse(screen, (60, 60, 70), (x, y, w, h))
-        pygame.draw.ellipse(screen, (80, 80, 90), (x + 5, y + 5, w - 10, h - 10))
+        # Draw tentacles
+        tentacle_color = (200, 100, 180)
+        for i in range(5):
+            tentacle_x = x + w // 5 + i * (w // 5)
+            pygame.draw.line(screen, tentacle_color, (tentacle_x, y + h // 2), (tentacle_x + random.randint(-10, 10), y + h), 3)
         
-    elif obs_type == 'log':
-        pygame.draw.rect(screen, (100, 60, 20), (x, y, w, h), border_radius=8)
-        pygame.draw.rect(screen, (70, 40, 10), (x + 5, y + 5, w - 10, h - 10), border_radius=6)
+        # Draw eyes
+        eye_y = y + h // 4
+        for eye_x in [x + w // 3, x + 2 * w // 3]:
+            pygame.draw.circle(screen, (50, 50, 50), (eye_x, eye_y), 4)
+        
+    elif obs_type == 'tanker':
+        # Draw tanker hull
+        pygame.draw.rect(screen, (40, 40, 40), (x, y + h // 2, w, h // 2))
+        pygame.draw.rect(screen, (60, 60, 60), (x + 5, y + h // 2 + 5, w - 10, h // 2 - 10))
+        
+        # Draw cargo containers/tanks
+        for i in range(4):
+            container_x = int(x + 5 + i * (w / 4.5))
+            pygame.draw.rect(screen, (100, 100, 120), (container_x, y + 8, w // 5, h // 2 - 12), border_radius=4)
+            pygame.draw.rect(screen, (120, 120, 140), (container_x + 2, y + 10, w // 5 - 4, h // 2 - 16), border_radius=3)
+            # Add container labels/hatches
+            pygame.draw.line(screen, (80, 80, 100), (container_x + 2, y + 20), (container_x + w // 5 - 2, y + 20), 1)
+        
+        # Draw deck railings
+        pygame.draw.line(screen, (150, 150, 150), (x + 5, y + h // 2 - 2), (x + w - 5, y + h // 2 - 2), 2)
+        for rail_x in range(int(x + 10), int(x + w - 10), 15):
+            pygame.draw.line(screen, (150, 150, 150), (rail_x, y + h // 2 - 2), (rail_x, y + h // 2 + 3), 1)
+        
+        # Draw portholes on hull
+        for port_x in [x + w // 6, x + w // 2.5, x + 4 * w // 5]:
+            pygame.draw.circle(screen, (50, 50, 50), (port_x, y + 3 * h // 4), 4)
+            pygame.draw.circle(screen, (80, 80, 100), (port_x, y + 3 * h // 4), 3)
+        
+        # Draw bridge/cabin
+        pygame.draw.rect(screen, (50, 50, 50), (x + 3 * w // 4 - 15, y, 35, h // 2 + 5))
+        pygame.draw.rect(screen, (100, 100, 100), (x + 3 * w // 4 - 13, y + 2, 31, h // 2 + 1))
+        
+        # Draw large window on bridge
+        pygame.draw.rect(screen, (150, 180, 220), (x + 3 * w // 4 - 10, y + 6, 12, 12), border_radius=2)
+        pygame.draw.rect(screen, (100, 100, 100), (x + 3 * w // 4 - 10, y + 6, 12, 12), border_radius=2, width=1)
+        
+        # Draw second window
+        pygame.draw.rect(screen, (150, 180, 220), (x + 3 * w // 4 + 5, y + 8, 8, 8), border_radius=1)
+        pygame.draw.rect(screen, (100, 100, 100), (x + 3 * w // 4 + 5, y + 8, 8, 8), border_radius=1, width=1)
+        
+        # Draw smokestacks/funnels
+        pygame.draw.rect(screen, (60, 60, 60), (x + 3 * w // 4 - 12, y - 10, 6, 10))
+        pygame.draw.rect(screen, (80, 80, 80), (x + 3 * w // 4 + 2, y - 8, 5, 8))
+        # Smokestack tops
+        pygame.draw.circle(screen, (90, 90, 90), (x + 3 * w // 4 - 9, y - 10), 4)
+        pygame.draw.circle(screen, (90, 90, 90), (x + 3 * w // 4 + 4, y - 8), 3)
+        
+        # Draw anchor
+        pygame.draw.line(screen, (100, 100, 100), (x + 15, y + h // 2), (x + 15, y + h // 2 + 8), 2)
+        pygame.draw.polygon(screen, (100, 100, 100), [(x + 12, y + h // 2 + 8), (x + 18, y + h // 2 + 8), (x + 15, y + h // 2 + 13)])
         
     elif obs_type == 'shark':
         body_points = [
@@ -1061,18 +1126,14 @@ while running:
             if spawn_timer >= spawn_rate_current:
                 spawn_timer = 0
                 
-                obs_types = ['boat', 'buoy', 'rock', 'log']
-                if difficulty_level >= 2:
-                    obs_types.append('shark')
-                
+                obs_types = ['boat', 'shark', 'jellyfish', 'tanker']
                 obs_type = random.choice(obs_types)
                 
                 sizes = {
                     'boat': (80, 45),
-                    ' buoy': (35, 35),
-                    'rock': (50, 35),
-                    'log': (55, 25),
-                    'shark': (65, 30)
+                    'shark': (65, 30),
+                    'jellyfish': (45, 50),
+                    'tanker': (140, 70)
                 }
                 w, h = sizes.get(obs_type, (40, 40))
                 

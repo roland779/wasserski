@@ -9,7 +9,7 @@ A fun, nostalgic arcade-style surfing game built with Pygame. Dodge obstacles, r
 - **📈 Dynamic Difficulty**: 6 progressive difficulty levels that increase as your score grows
 - **✨ Particle Effects**: Water spray, collision explosions, and twinkling stars
 - **🎨 Colorful Visuals**: Gradient skies, animated waves, and detailed character animation
-- **🏆 Progressive Obstacles**: Boats, buoys, rocks, logs, and sharks to dodge
+- **🏆 Progressive Obstacles**: Sharks, jellyfish, boats, and massive tankers to dodge
 
 ## 📋 Requirements
 
@@ -53,11 +53,25 @@ When you start the game, you'll be presented with a language selection screen:
 Collect **1000 points** to win and complete your tropical surfing adventure!
 
 ### Gameplay
-- Dodge incoming obstacles (boats, buoys, rocks, logs, and sharks)
+- Dodge incoming obstacles (boats, jellyfish, sharks, and massive tankers)
 - Avoid collisions or lose a life
 - Start with **3 lives**
 - Points are earned by successfully dodging obstacles
 - The longer you survive, the higher your score
+
+### Obstacles
+
+#### 🦈 Sharks
+Fast, aggressive predators that move quickly through the water. One of the trickiest obstacles!
+
+#### 🪼 Jellyfish
+Colorful and mesmerizing, but dangerous! Float gracefully with trailing tentacles and searching eyes.
+
+#### ⛴️ Boats
+Classic maritime hazards with sails. Medium speed and size, great for racking up early points.
+
+#### 🚢 Tankers
+Extra‑large, detailed cargo behemoths loaded with containers, railings, smokestacks and a raised command bridge. They occupy a big portion of the screen – slow-moving but punishing if you clip one!
 
 ### Difficulty Levels
 The game automatically scales in difficulty as you progress:
@@ -106,14 +120,15 @@ All UI elements, instructions, and messages are dynamically translated based on 
 - Type-hinted Python code with comprehensive documentation
 
 ### Code Structure
-- ~1250 lines of well-documented Python code
+- ~1200 lines of well-documented Python code
 - Modular design with separate functions for rendering, logic, and sound
-- Multilingual translation system
+- Multilingual translation system with dynamic language selection
 - Dynamic difficulty scaling algorithm
+- 4 unique obstacle types with custom graphics
 
 ## 📝 Version History
 
-- **v1.1** (March 2026): Added language selection GUI, expanded 90s sound library
+- **v1.1** (March 2026): Obstacle update with new Jellyfish and Tanker designs, language selection GUI, expanded 90s sound library
 - **v1.0** (March 2026): Initial release with documentation
 
 ## 🎓 Educational Value
