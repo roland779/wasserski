@@ -173,6 +173,7 @@ score = 0
 game_over = False
 won = False
 game_started = False
+demo_mode = False  # Auto-pilot mode where AI steers the surfer
 language_selected = False  # Added for language selection screen
 
 # Difficulty and spawning
@@ -624,14 +625,36 @@ def draw_surfer(x: int, y: int) -> None:
         pygame.draw.circle(screen, (30, 30, 30), (ex + 1, eye_y + 1), 3)
         pygame.draw.circle(screen, WHITE, (ex + 1, eye_y), 1)
     
+    # Draw an animated, cheerful smile
     smile_y = head_y + 18
-    pygame.draw.arc(screen, (180, 50, 50), (head_x - 10, smile_y - 3, 20, 14), 0, 3.14, 3)
-    pygame.draw.circle(screen, (180, 50, 50), (head_x - 5, head_y + 22), 3)
-    pygame.draw.circle(screen, (180, 50, 50), (head_x + 5, head_y + 22), 3)
+    smile_animation = math.sin(wave_time * 2.5) * 0.15 + 0.85  # Pulsing smile effect
     
-    blush_y = head_y + 16
-    pygame.draw.ellipse(screen, (255, 180, 180), (head_x - 15, blush_y, 10, 6))
-    pygame.draw.ellipse(screen, (255, 180, 180), (head_x + 5, blush_y, 10, 6))
+    # Draw outer lip (bottom of smile)
+    smile_points = []
+    for i in range(0, 21):
+        angle = (i / 20) * math.pi
+        curve = math.sin(angle) ** 1.5
+        mouth_x = head_x - 10 + (i / 20) * 20
+        mouth_y = smile_y + curve * 10 * smile_animation
+        smile_points.append((mouth_x, mouth_y))
+    
+    pygame.draw.lines(screen, (220, 80, 80), False, smile_points, 3)
+    
+    # Draw upper lip line
+    pygame.draw.line(screen, (200, 60, 60), (head_x - 10, smile_y), (head_x + 10, smile_y), 2)
+    
+    # Draw teeth/tooth details (subtle)
+    teeth_gap = 20 / 4
+    for tooth in range(4):
+        tooth_x = head_x - 8 + tooth * (teeth_gap / 1.5)
+        pygame.draw.line(screen, (240, 240, 240), (tooth_x, smile_y + 1), (tooth_x, smile_y + 4), 1)
+    
+    # Enhanced cheek blush (bigger and more rosy)
+    blush_y = head_y + 14
+    pygame.draw.ellipse(screen, (255, 160, 160), (head_x - 18, blush_y, 14, 10))
+    pygame.draw.ellipse(screen, (255, 180, 180), (head_x - 16, blush_y + 1, 11, 8))
+    pygame.draw.ellipse(screen, (255, 160, 160), (head_x + 4, blush_y, 14, 10))
+    pygame.draw.ellipse(screen, (255, 180, 180), (head_x + 6, blush_y + 1, 11, 8))
     
     arm_angle = math.sin(wave_time * 2) * 20
     
@@ -912,8 +935,8 @@ def draw_start_screen() -> None:
     """
     Render the game start/title screen.
     
-    Displays title, instructions (in current language), and waiting for
-    player to press ENTER to begin.
+    Displays title, instructions (in current language), and menu options
+    to either PLAY or watch a DEMO with auto-pilot.
     """
     draw_sky()
     draw_ocean()
@@ -921,11 +944,11 @@ def draw_start_screen() -> None:
     title = big_font.render("SURFER", True, YELLOW)
     title_outline = big_font.render("SURFER", True, BLACK)
     
-    box = pygame.Surface((450, 400), pygame.SRCALPHA)
+    box = pygame.Surface((450, 450), pygame.SRCALPHA)
     pygame.draw.rect(box, (0, 30, 80, 200), box.get_rect(), border_radius=25)
-    screen.blit(box, (WIDTH // 2 - 225, HEIGHT // 2 - 200))
+    screen.blit(box, (WIDTH // 2 - 225, HEIGHT // 2 - 225))
     
-    pygame.draw.rect(screen, YELLOW, (WIDTH // 2 - 225, HEIGHT // 2 - 200, 450, 400), 4, border_radius=25)
+    pygame.draw.rect(screen, YELLOW, (WIDTH // 2 - 225, HEIGHT // 2 - 225, 450, 450), 4, border_radius=25)
     
     for ox, oy in [(4, 4), (-4, -4), (4, -4), (-4, 4)]:
         screen.blit(title_outline, (WIDTH // 2 - title.get_width() // 2 + ox, HEIGHT // 2 - 160 + oy))
@@ -934,18 +957,20 @@ def draw_start_screen() -> None:
     subtitle = font.render("90s Tropical Ride", True, PINK)
     screen.blit(subtitle, (WIDTH // 2 - subtitle.get_width() // 2, HEIGHT // 2 - 90))
     
-    instructions = [
-        translate('arrow_keys'),
-        translate('dodge_objects'),
-        translate('win_condition'),
-        "",
-        translate('press_enter')
+    # Menu options: PLAY and DEMO
+    menu_options = [
+        ('start_game', 'PLAY'),
+        ('demo_mode', 'DEMO AUTO-PILOT')
     ]
     
-    for i, text in enumerate(instructions):
-        color = YELLOW if i == len(instructions) - 1 else WHITE
-        inst = font.render(text, True, color)
-        screen.blit(inst, (WIDTH // 2 - inst.get_width() // 2, HEIGHT // 2 - 30 + i * 40))
+    for i, (key, label) in enumerate(menu_options):
+        color = ORANGE if start_menu_idx == i else WHITE
+        opt_text = font.render(label, True, color)
+        screen.blit(opt_text, (WIDTH // 2 - opt_text.get_width() // 2, HEIGHT // 2 + 30 + i * 50))
+        
+        if start_menu_idx == i:
+            pointer = font.render("►", True, YELLOW)
+            screen.blit(pointer, (WIDTH // 2 - opt_text.get_width() // 2 - 50, HEIGHT // 2 + 40 + i * 50))
 
 # ============================================================================
 # GAME LOGIC FUNCTIONS
@@ -988,7 +1013,7 @@ def reset_game() -> None:
     Clears obstacles, resets player position, lives, and score.
     Re-initializes the environment effects.
     """
-    global surfer_x, surfer_y, obstacles, lives, score, game_over, won, spawn_timer, particles, spray_particles, game_time
+    global surfer_x, surfer_y, obstacles, lives, score, game_over, won, spawn_timer, particles, spray_particles, game_time, game_started, demo_mode
     surfer_x = 150
     surfer_y = HEIGHT // 2 + 100
     obstacles = []
@@ -1000,7 +1025,69 @@ def reset_game() -> None:
     particles = []
     spray_particles = []
     game_time = 0
+    game_started = False
+    demo_mode = False
     init_environment()
+
+def get_ai_input() -> Tuple[bool, bool, bool, bool]:
+    """
+    Calculate AI steering input for demo mode auto-pilot.
+    
+    The AI scans for obstacles ahead and steers to avoid them.
+    Returns a tuple of (up, down, left, right) movement flags.
+    
+    Returns:
+        Tuple[bool, bool, bool, bool]: (move_up, move_down, move_left, move_right)
+    """
+    move_up = False
+    move_down = False
+    move_left = False
+    move_right = False
+    
+    # Look ahead for obstacles in the flight path
+    surfer_rect = pygame.Rect(surfer_x + 15, surfer_y + 20, surfer_width - 30, surfer_height - 50)
+    
+    # Find the closest obstacle
+    closest_obs = None
+    closest_dist = float('inf')
+    
+    for obs in obstacles:
+        # Only consider obstacles ahead (to the right)
+        if obs['x'] > surfer_x - 100:
+            dist = obs['x'] - surfer_x
+            if dist < closest_dist:
+                closest_dist = dist
+                closest_obs = obs
+    
+    # Predict collision and steer to avoid
+    if closest_obs and closest_dist < 300:
+        obs_center_y = closest_obs['y'] + closest_obs['height'] // 2
+        surfer_center_y = surfer_y + surfer_height // 2
+        
+        # Create a danger zone
+        obs_top = closest_obs['y'] - 20
+        obs_bottom = closest_obs['y'] + closest_obs['height'] + 20
+        
+        # Steer away from obstacle
+        if surfer_center_y < obs_top:
+            move_up = True
+        elif surfer_center_y > obs_bottom:
+            move_down = True
+        else:
+            # Try to navigate around it horizontally
+            if obs_center_y > surfer_center_y:
+                move_up = True
+            else:
+                move_down = True
+    else:
+        # Keep surfer in middle of screen when no immediate threat
+        center_y = HEIGHT // 2 + 100
+        if surfer_y > center_y + 30:
+            move_up = True
+        elif surfer_y < center_y - 30:
+            move_down = True
+    
+    return move_up, move_down, move_left, move_right
 
 # ============================================================================
 # MAIN GAME LOOP
@@ -1010,6 +1097,7 @@ init_environment()
 
 # Language selection screen before game starts
 selected_language_idx = 1  # Default to German
+start_menu_idx = 0  # 0=PLAY, 1=DEMO
 languages_list = [('en', 'English'), ('de', 'Deutsch'), ('es', 'Español')]
 
 running = True
@@ -1090,10 +1178,24 @@ while running:
             if event.key == pygame.K_r and (game_over or won):
                 reset_game()
             if event.key == pygame.K_RETURN and not game_started:
+                # Start selected mode
+                if start_menu_idx == 0:
+                    demo_mode = False
+                else:
+                    demo_mode = True
                 game_started = True
                 if bg_music and not music_playing:
                     bg_music.play(-1)
                     music_playing = True
+            # Menu navigation
+            if event.key == pygame.K_UP and not game_started:
+                start_menu_idx = (start_menu_idx - 1) % 2
+                if menu_select_sound:
+                    menu_select_sound.play()
+            if event.key == pygame.K_DOWN and not game_started:
+                start_menu_idx = (start_menu_idx + 1) % 2
+                if menu_select_sound:
+                    menu_select_sound.play()
     
     wave_time += 0.05
     game_time += 1
@@ -1108,14 +1210,25 @@ while running:
         # Active gameplay
         if not game_over and not won:
             # Player movement
-            keys = pygame.key.get_pressed()
-            if keys[pygame.K_UP] and surfer_y > HEIGHT // 2 + 50:
+            if demo_mode:
+                # Use AI auto-pilot steering
+                move_up, move_down, move_left, move_right = get_ai_input()
+            else:
+                # Use keyboard input
+                keys = pygame.key.get_pressed()
+                move_up = keys[pygame.K_UP]
+                move_down = keys[pygame.K_DOWN]
+                move_left = keys[pygame.K_LEFT]
+                move_right = keys[pygame.K_RIGHT]
+            
+            # Apply movement
+            if move_up and surfer_y > HEIGHT // 2 + 50:
                 surfer_y -= surfer_speed
-            if keys[pygame.K_DOWN] and surfer_y < HEIGHT - 80:
+            if move_down and surfer_y < HEIGHT - 80:
                 surfer_y += surfer_speed
-            if keys[pygame.K_LEFT] and surfer_x > 0:
+            if move_left and surfer_x > 0:
                 surfer_x -= surfer_speed
-            if keys[pygame.K_RIGHT] and surfer_x < WIDTH - surfer_width:
+            if move_right and surfer_x < WIDTH - surfer_width:
                 surfer_x += surfer_speed
             
             # Get current difficulty settings
@@ -1137,9 +1250,11 @@ while running:
                 }
                 w, h = sizes.get(obs_type, (40, 40))
                 
+                spawn_y = random.randint(HEIGHT // 2 + 80, HEIGHT - 100)
                 obstacles.append({
                     'x': WIDTH + 50,
-                    'y': random.randint(HEIGHT // 2 + 80, HEIGHT - 100),
+                    'y': spawn_y,
+                    'initial_y': spawn_y,
                     'width': w,
                     'height': h,
                     'type': obs_type,
@@ -1149,6 +1264,14 @@ while running:
             # Update obstacles
             for obs in obstacles[:]:
                 obs['x'] -= obs['speed']
+                
+                # Level 6: Add lateral (seitlich) movement with sine wave oscillation
+                if difficulty_level >= 6:
+                    distance_traveled = (WIDTH + 50) - obs['x']
+                    oscillation = math.sin(distance_traveled * 0.02) * 40
+                    obs['y'] = obs['initial_y'] + oscillation
+                    # Keep obstacle within playable vertical bounds
+                    obs['y'] = max(HEIGHT // 2 + 80, min(HEIGHT - 100, obs['y']))
                 
                 if obs['x'] < -100:
                     obstacles.remove(obs)
@@ -1205,7 +1328,10 @@ while running:
         diff_text = small_font.render(f"{translate('level')} {difficulty_level}", True, diff_color)
         screen.blit(diff_text, (WIDTH - 115, 72))
         
-        # Game over screen
+        # Show demo mode indicator
+        if demo_mode:
+            demo_text = small_font.render("AUTO-PILOT", True, CYAN)
+            screen.blit(demo_text, (10, 72))
         if game_over:
             overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
             overlay.fill((0, 0, 0, 170))
