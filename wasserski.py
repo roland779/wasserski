@@ -1,31 +1,131 @@
+"""
+SURFER - 90s Tropical Ride
+A fun, colorful surfing game built with Pygame.
+
+The player controls a surfer navigating waves while dodging obstacles like boats, 
+buoys, rocks, logs, and sharks. The game features progressive difficulty levels, 
+procedural sound generation, and fully multilingual support.
+
+Features:
+    - Dynamic obstacle spawning with difficulty scaling
+    - 6 difficulty levels with increasing speed and challenges
+    - Procedurally generated music and sound effects
+    - Particle systems for water spray and collision effects
+    - Multilingual UI (English, German, Spanish)
+    - 90s tropical aesthetic with gradient effects
+
+Author: Game Developer
+Version: 1.0
+"""
+
 import pygame
 import random
 import sys
 import math
 import array
+import os
+from typing import Dict, List, Tuple, Optional
 
 pygame.init()
+pygame.mixer.init(frequency=22050, size=-16, channels=1, buffer=512)
+
+# ============================================================================
+# MULTILINGUAL TRANSLATION SYSTEM
+# ============================================================================
+
+TRANSLATIONS: Dict[str, Dict[str, str]] = {
+    'en': {  # English
+        'arrow_keys': 'Arrow keys to move',
+        'dodge_objects': 'Dodge the obstacles!',
+        'win_condition': 'Collect 1000 points to win',
+        'press_enter': 'Press ENTER to start',
+        'level': 'LEVEL',
+        'points': 'POINTS',
+        'final_score': 'Final score:',
+        'score': 'Score:',
+        'wipeout': 'WIPEOUT!',
+        'awesome': 'AWESOME!',
+        'restart_prompt': 'Press R to restart or Q to quit',
+        'select_language': 'SELECT LANGUAGE',
+        'start_game': 'START GAME',
+    },
+    'de': {  # German
+        'arrow_keys': 'Pfeiltasten zum Bewegen',
+        'dodge_objects': 'Weiche den Gegenständen aus!',
+        'win_condition': 'Sammle 1000 Punkte um zu gewinnen',
+        'press_enter': 'Drücke ENTER zum Starten',
+        'level': 'STUFE',
+        'points': 'PUNKTE',
+        'final_score': 'Endpunktzahl:',
+        'score': 'Punktzahl:',
+        'wipeout': 'WIPEOUT!',
+        'awesome': 'AWESOME!',
+        'restart_prompt': 'Drücke R für Neustart oder Q zum Beenden',
+        'select_language': 'SPRACHE WÄHLEN',
+        'start_game': 'SPIEL STARTEN',
+    },
+    'es': {  # Spanish
+        'arrow_keys': 'Teclas de flecha para mover',
+        'dodge_objects': '¡Esquiva los obstáculos!',
+        'win_condition': 'Reúne 1000 puntos para ganar',
+        'press_enter': 'Presiona ENTER para comenzar',
+        'level': 'NIVEL',
+        'points': 'PUNTOS',
+        'final_score': 'Puntuación final:',
+        'score': 'Puntuación:',
+        'wipeout': '¡CAÍDA!',
+        'awesome': '¡INCREÍBLE!',
+        'restart_prompt': 'Presiona R para reiniciar o Q para salir',
+        'select_language': 'SELECCIONA IDIOMA',
+        'start_game': 'INICIAR JUEGO',
+    }
+}
+
+# Global language setting (mutable)
+CURRENT_LANGUAGE = ['de']  # Use list to make it mutable across functions
+
+def translate(key: str) -> str:
+    """
+    Get translated string for given key in current language.
+    
+    Args:
+        key: Translation key to look up
+        
+    Returns:
+        Translated string, or key itself if not found
+    """
+    return TRANSLATIONS.get(CURRENT_LANGUAGE[0], {}).get(key, key)
+
+# ============================================================================
+# GAME CONSTANTS
+# ============================================================================
 
 WIDTH, HEIGHT = 900, 700
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
 pygame.display.set_caption("Surfer - 90s Tropical Ride")
 clock = pygame.time.Clock()
 
-pygame.mixer.init(frequency=44100, size=-16, channels=2)
+# ============================================================================
+# COLOR PALETTE
+# ============================================================================
 
 WHITE = (255, 255, 255)
 BLACK = (0, 0, 0)
 
+# Sky and sun colors
 SUN_TOP = (255, 200, 50)
 SUN_BOTTOM = (255, 120, 0)
 SKY_TOP = (255, 100, 50)
 SKY_MID = (255, 180, 100)
 SKY_BOTTOM = (255, 220, 150)
+
+# Ocean colors
 OCEAN_DARK = (20, 60, 120)
 OCEAN_MID = (30, 100, 180)
 OCEAN_LIGHT = (60, 150, 220)
 FOAM = (240, 250, 255)
 
+# Accent colors (used for obstacles, particles, UI)
 RED = (220, 50, 50)
 ORANGE = (255, 140, 0)
 YELLOW = (255, 220, 0)
@@ -36,134 +136,298 @@ DARK_GREEN = (30, 120, 30)
 CYAN = (0, 200, 220)
 BLUE = (50, 150, 255)
 
+# ============================================================================
+# FONTS
+# ============================================================================
+
 font = pygame.font.Font(None, 48)
 big_font = pygame.font.Font(None, 80)
 small_font = pygame.font.Font(None, 28)
 
+# ============================================================================
+# SURFER AND GAME STATE
+# ============================================================================
+
 surfer_width, surfer_height = 80, 120
 surfer_x = 150
 surfer_y = HEIGHT - 200
-surfer_speed = 8
+surfer_speed = 8  # Pixels per frame
 
-obstacles = []
-particles = []
-spray_particles = []
-stars = []
-wave_foams = []
+# Obstacle and particle lists
+obstacles: List[Dict] = []  # Active obstacles on screen
+particles: List[Dict] = []  # Collision particles
+spray_particles: List[Dict] = []  # Water spray from surfer
+stars: List[Dict] = []  # Twinkling stars
+wave_foams: List[Dict] = []  # Animated foam on waves
 
+# Game state flags
 lives = 3
 score = 0
 game_over = False
 won = False
 game_started = False
+language_selected = False  # Added for language selection screen
 
+# Difficulty and spawning
 obstacle_speed = 5
 spawn_timer = 0
 spawn_rate = 50
 difficulty_level = 1
 
+# Animation timers
 wave_time = 0
 game_time = 0
 
-def create_retro_sound():
+# ============================================================================
+# SOUND GENERATION FUNCTIONS
+# ============================================================================
+
+def create_crash_sound() -> Optional[pygame.mixer.Sound]:
+    """
+    Procedurally generate a crash/collision sound effect.
+    
+    Creates a descending frequency sound with noise for a realistic crash effect.
+    Uses a quadratic envelope to fade out the sound smoothly.
+    
+    Returns:
+        pygame.mixer.Sound: Generated crash sound, or None if generation fails
+    """
     try:
-        duration = 0.15
-        frequency = 440
-        sample_rate = 44100
+        duration = 0.5
+        sample_rate = 22050
         n_samples = int(duration * sample_rate)
         
         buf = array.array('h', [0] * n_samples)
         for i in range(n_samples):
             t = float(i) / sample_rate
-            envelope = 1.0 - (float(i) / n_samples)
-            envelope = envelope ** 2
-            value = int(16000 * envelope * math.sin(2 * math.pi * frequency * t))
-            value += int(8000 * envelope * math.sin(4 * math.pi * frequency * t))
-            value += int(4000 * envelope * math.sin(8 * math.pi * frequency * t))
+            envelope = (1.0 - t / duration) ** 2
+            
+            low_freq = 80 * (1 + 2 * t)
+            noise = (random.random() * 2 - 1) * 0.3
+            
+            value = int(15000 * envelope * (
+                math.sin(2 * math.pi * low_freq * t) * 0.5 +
+                math.sin(2 * math.pi * low_freq * 1.5 * t) * 0.3 +
+                noise
+            ))
             buf[i] = max(-32768, min(32767, value))
         
-        return pygame.mixer.Sound(buffer=buf)
-    except:
+        sound = pygame.mixer.Sound(buffer=buf)
+        sound.set_volume(0.7)
+        return sound
+    except Exception as e:
+        print(f"Sound error: {e}")
         return None
 
-def create_collect_sound():
+def create_background_music() -> Optional[pygame.mixer.Sound]:
+    """
+    Procedurally generate loopable background music.
+    
+    Creates a 3-second tropical-themed tune with:
+    - Bass line with set note sequence
+    - Melody with bright tones
+    - Kick drum pattern
+    - Hi-hat percussion
+    
+    Returns:
+        pygame.mixer.Sound: Generated music, or None if generation fails
+    """
     try:
-        duration = 0.1
-        frequency = 880
-        sample_rate = 44100
+        duration = 3.0
+        sample_rate = 22050
         n_samples = int(duration * sample_rate)
         
         buf = array.array('h', [0] * n_samples)
-        for i in range(n_samples):
-            t = float(i) / sample_rate
-            envelope = 1.0 - (float(i) / n_samples)
-            value = int(12000 * envelope * math.sin(2 * math.pi * frequency * t))
-            value += int(6000 * envelope * math.sin(4 * math.pi * frequency * t))
-            buf[i] = max(-32768, min(32767, value))
         
-        return pygame.mixer.Sound(buffer=buf)
-    except:
-        return None
-
-def create_crash_sound():
-    try:
-        duration = 0.3
-        sample_rate = 44100
-        n_samples = int(duration * sample_rate)
-        
-        buf = array.array('h', [0] * n_samples)
-        for i in range(n_samples):
-            t = float(i) / sample_rate
-            envelope = 1.0 - (float(i) / n_samples)
-            value = int(8000 * envelope * (math.sin(2 * math.pi * 100 * t) + 
-                                            0.5 * math.sin(2 * math.pi * 150 * t * t * 10) +
-                                            0.3 * math.sin(2 * math.pi * 80 * t)))
-            buf[i] = max(-32768, min(32767, value))
-        
-        return pygame.mixer.Sound(buffer=buf)
-    except:
-        return None
-
-def create_background_music():
-    try:
-        duration = 2.0
-        sample_rate = 44100
-        n_samples = int(duration * sample_rate)
-        
-        buf = array.array('h', [0] * n_samples * 2)
-        
-        bass_notes = [65.41, 82.41, 98.00, 82.41]
-        lead_notes = [261.63, 329.63, 392.00, 329.63, 293.66, 349.23, 392.00, 440.00]
+        bass_seq = [55, 55, 73, 73, 82, 82, 73, 55]
+        melody_seq = [220, 277, 330, 330, 294, 330, 370, 440]
         
         for i in range(n_samples):
             t = float(i) / sample_rate
             
-            beat = int(t * 2) % 4
-            bass_env = 1.0 if (t * 2) % 1 < 0.3 else 0.0
-            bass_freq = bass_notes[beat]
-            bass = int(4000 * bass_env * math.sin(2 * math.pi * bass_freq * t))
+            beat_idx = int(t * 1.5) % 8
+            beat_pos = (t * 1.5) % 1
             
-            lead_phase = int(t * 4) % 8
-            lead_env = 1.0 if (t * 4) % 0.5 < 0.2 else 0.0
-            lead = int(2000 * lead_env * math.sin(2 * math.pi * lead_notes[lead_phase] * t))
+            bass_env = math.exp(-beat_pos * 8)
+            bass = int(2500 * bass_env * math.sin(2 * math.pi * bass_seq[beat_idx] * t))
             
-            hi_hat = int(500 * (1 if (t * 16) % 1 < 0.1 else 0) * math.sin(2 * math.pi * 2000 * t))
+            mel_env = math.exp(-beat_pos * 12) * 0.4
+            mel = int(1200 * mel_env * math.sin(2 * math.pi * melody_seq[beat_idx] * t))
+            mel += int(800 * mel_env * math.sin(2 * math.pi * melody_seq[beat_idx] * 2 * t))
             
-            combined = bass + lead + hi_hat
+            kick_pos = (t * 2) % 1
+            kick_env = math.exp(-kick_pos * 20)
+            kick = int(4000 * kick_env * math.sin(2 * math.pi * 55 * t))
+            
+            hihat_pos = (t * 8) % 1
+            hihat = int(300 * math.exp(-hihat_pos * 30) * (1 if random.random() > 0.3 else 0))
+            
+            combined = bass + mel + kick + hihat
             combined = max(-32768, min(32767, combined))
             
-            buf[i * 2] = combined
-            buf[i * 2 + 1] = combined
+            buf[i] = combined
         
-        return pygame.mixer.Sound(buffer=buf)
-    except:
+        music_sound = pygame.mixer.Sound(buffer=buf)
+        music_sound.set_volume(0.6)
+        return music_sound
+    except Exception as e:
+        print(f"Sound error: {e}")
         return None
 
-collect_sound = create_collect_sound()
+collect_sound = None
 crash_sound = create_crash_sound()
 bg_music = create_background_music()
 
-def init_environment():
+def create_dodge_sound() -> Optional[pygame.mixer.Sound]:
+    """
+    Procedurally generate a positive 'dodge' sound effect.
+    
+    Creates a rising frequency tone with harmonics for a pleasant,
+    rewarding sound when successfully dodging an obstacle.
+    
+    Returns:
+        pygame.mixer.Sound: Generated dodge sound, or None if generation fails
+    """
+    try:
+        duration = 0.25
+        sample_rate = 22050
+        n_samples = int(duration * sample_rate)
+        
+        buf = array.array('h', [0] * n_samples)
+        for i in range(n_samples):
+            t = float(i) / sample_rate
+            envelope = (1.0 - t / duration) ** 1.5
+            
+            freq_start = 600
+            freq_end = 1200
+            freq = freq_start + (freq_end - freq_start) * (t / duration)
+            
+            value = int(10000 * envelope * (
+                math.sin(2 * math.pi * freq * t) +
+                0.5 * math.sin(4 * math.pi * freq * t) +
+                0.25 * math.sin(8 * math.pi * freq * t)
+            ))
+            buf[i] = max(-32768, min(32767, value))
+        
+        sound = pygame.mixer.Sound(buffer=buf)
+        sound.set_volume(0.5)
+        return sound
+    except Exception as e:
+        print(f"Sound error: {e}")
+        return None
+
+dodge_sound = create_dodge_sound()
+
+def create_powerup_sound() -> Optional[pygame.mixer.Sound]:
+    """
+    Procedurally generate a retro 90s powerup sound.
+    
+    Creates an ascending chord-like sound effect typical of 90s games.
+    
+    Returns:
+        pygame.mixer.Sound: Generated powerup sound, or None if generation fails
+    """
+    try:
+        duration = 0.5
+        sample_rate = 22050
+        n_samples = int(duration * sample_rate)
+        
+        buf = array.array('h', [0] * n_samples)
+        freqs = [440, 550, 660]  # A major chord
+        
+        for i in range(n_samples):
+            t = float(i) / sample_rate
+            envelope = (1.0 - t / duration) ** 1.2
+            
+            value = 0
+            for idx, freq in enumerate(freqs):
+                phase = t * (1 + idx * 0.2)
+                value += int(8000 * envelope * math.sin(2 * math.pi * freq * phase))
+            
+            buf[i] = max(-32768, min(32767, value // len(freqs)))
+        
+        sound = pygame.mixer.Sound(buffer=buf)
+        sound.set_volume(0.6)
+        return sound
+    except Exception as e:
+        print(f"Sound error: {e}")
+        return None
+
+def create_menu_select_sound() -> Optional[pygame.mixer.Sound]:
+    """
+    Procedurally generate a menu selection sound (blip).
+    
+    Creates a short blip sound typical of retro video game menus.
+    
+    Returns:
+        pygame.mixer.Sound: Generated menu sound, or None if generation fails
+    """
+    try:
+        duration = 0.15
+        sample_rate = 22050
+        n_samples = int(duration * sample_rate)
+        
+        buf = array.array('h', [0] * n_samples)
+        
+        for i in range(n_samples):
+            t = float(i) / sample_rate
+            envelope = (1.0 - t / duration) ** 2
+            
+            value = int(8000 * envelope * math.sin(2 * math.pi * 880 * t))
+            buf[i] = max(-32768, min(32767, value))
+        
+        sound = pygame.mixer.Sound(buffer=buf)
+        sound.set_volume(0.5)
+        return sound
+    except Exception as e:
+        print(f"Sound error: {e}")
+        return None
+
+def create_point_sound() -> Optional[pygame.mixer.Sound]:
+    """
+    Procedurally generate a point collection sound (upwards sweep).
+    
+    Creates a classic arcade point collection sound.
+    
+    Returns:
+        pygame.mixer.Sound: Generated point sound, or None if generation fails
+    """
+    try:
+        duration = 0.3
+        sample_rate = 22050
+        n_samples = int(duration * sample_rate)
+        
+        buf = array.array('h', [0] * n_samples)
+        
+        for i in range(n_samples):
+            t = float(i) / sample_rate
+            envelope = (1.0 - t / duration) ** 1.5
+            
+            freq_start = 400
+            freq_end = 1200
+            freq = freq_start + (freq_end - freq_start) * (t / duration)
+            
+            value = int(6000 * envelope * math.sin(2 * math.pi * freq * t))
+            buf[i] = max(-32768, min(32767, value))
+        
+        sound = pygame.mixer.Sound(buffer=buf)
+        sound.set_volume(0.4)
+        return sound
+    except Exception as e:
+        print(f"Sound error: {e}")
+        return None
+
+powerup_sound = create_powerup_sound()
+menu_select_sound = create_menu_select_sound()
+point_sound = create_point_sound()
+
+def init_environment() -> None:
+    """
+    Initialize static environment elements (stars and wave foam).
+    
+    Creates random star positions for twinkling effect and foam particles
+    that animate on the water surface.
+    """
     global stars, wave_foams
     
     stars.clear()
@@ -185,7 +449,19 @@ def init_environment():
             'phase': random.uniform(0, 6.28)
         })
 
-def draw_sky():
+# ============================================================================
+# RENDERING FUNCTIONS - ENVIRONMENT
+# ============================================================================
+
+def draw_sky() -> None:
+    """
+    Render the sky with gradient colors and animated sun.
+    
+    Creates a multi-layered sky:
+    1. Vertical color gradient from sky_top to sky_bottom
+    2. Animated sun with rays rotating based on wave_time
+    3. Twinkling stars in the upper half
+    """
     for y in range(HEIGHT // 2):
         ratio = y / (HEIGHT // 2)
         if ratio < 0.5:
@@ -202,28 +478,41 @@ def draw_sky():
             )
         pygame.draw.line(screen, color, (0, y), (WIDTH, y))
     
+    # Draw sun with concentric circles
     sun_x, sun_y = WIDTH - 150, 120
     pygame.draw.circle(screen, (255, 100, 0), (sun_x, sun_y), 70)
     pygame.draw.circle(screen, (255, 180, 50), (sun_x, sun_y), 55)
     pygame.draw.circle(screen, (255, 255, 150), (sun_x, sun_y), 40)
     
+    # Draw rotating sun rays
     for ray in range(12):
         angle = ray * 0.5 + wave_time * 0.5
         start = (sun_x + math.cos(angle) * 45, sun_y + math.sin(angle) * 45)
         end = (sun_x + math.cos(angle) * 120, sun_y + math.sin(angle) * 120)
         pygame.draw.line(screen, (255, 200, 50, 100), start, end, 8)
     
+    # Draw twinkling stars
     global stars
     for star in stars:
         star['twinkle'] += 0.1
         alpha = int(150 + 100 * math.sin(star['twinkle']))
         if alpha > 255:
             alpha = 255
-        star_surf = pygame.Surface((star['size'] * 2, star['size'] * 2), pygame.SRCALPHA)
-        pygame.draw.circle(star_surf, (255, 255, 200, alpha), (star['size'], star['size']), star['size'])
+        size = max(1, star['size'])
+        star_surf = pygame.Surface((size * 2, size * 2), pygame.SRCALPHA)
+        pygame.draw.circle(star_surf, (255, 255, 200), (size, size), size)
+        star_surf.set_alpha(alpha)
         screen.blit(star_surf, (star['x'], star['y']))
 
-def draw_ocean():
+def draw_ocean() -> None:
+    """
+    Render the ocean with animated waves and foam particles.
+    
+    Creates:
+    1. Vertical ocean color gradient (dark to light)
+    2. Multiple wave layers with sine wave patterns
+    3. Animated foam particles that drift across the water
+    """
     global wave_time
     
     ocean_gradient = pygame.Surface((WIDTH, HEIGHT // 2 + 50))
@@ -237,6 +526,7 @@ def draw_ocean():
         pygame.draw.line(ocean_gradient, color, (0, y), (WIDTH, y))
     screen.blit(ocean_gradient, (0, HEIGHT // 2 - 50))
     
+    # Draw animated wave layers
     for layer in range(6):
         y_base = HEIGHT // 2 + layer * 25 + 50
         amplitude = 8 + layer * 3
@@ -255,6 +545,7 @@ def draw_ocean():
         
         pygame.draw.lines(screen, color, False, points, 3)
     
+    # Draw animated foam particles
     for foam in wave_foams:
         foam['x'] -= foam['speed']
         if foam['x'] < -foam['width']:
@@ -264,10 +555,24 @@ def draw_ocean():
         
         alpha = int(150 + 100 * math.sin(foam['phase']))
         foam_surf = pygame.Surface((foam['width'], 15), pygame.SRCALPHA)
-        pygame.draw.ellipse(foam_surf, (255, 255, 255, alpha), (0, 0, foam['width'], 15))
+        pygame.draw.ellipse(foam_surf, (255, 255, 255), (0, 0, foam['width'], 15))
+        foam_surf.set_alpha(alpha)
         screen.blit(foam_surf, (foam['x'], foam_y))
 
-def draw_surfer(x, y):
+def draw_surfer(x: int, y: int) -> None:
+    """
+    Render the player character (surfer with surfboard).
+    
+    Draws a detailed surfer character consisting of:
+    - Surfboard with colored stripes
+    - Body with arms animated based on wave motion
+    - Head with hair, eyes, smile, and blush
+    - Water spray particles behind the surfer
+    
+    Args:
+        x: Screen X coordinate for surfer position
+        y: Screen Y coordinate for surfer position
+    """
     shadow = pygame.Surface((surfer_width + 40, 30), pygame.SRCALPHA)
     pygame.draw.ellipse(shadow, (0, 0, 0, 60), (0, 0, surfer_width + 40, 30))
     screen.blit(shadow, (x - 20, y + surfer_height - 15))
@@ -310,9 +615,16 @@ def draw_surfer(x, y):
     for ex in [head_x - 7, head_x + 7]:
         pygame.draw.circle(screen, WHITE, (ex, eye_y), 5)
         pygame.draw.circle(screen, (30, 30, 30), (ex + 1, eye_y + 1), 3)
+        pygame.draw.circle(screen, WHITE, (ex + 1, eye_y), 1)
     
     smile_y = head_y + 18
-    pygame.draw.arc(screen, (200, 100, 80), (head_x - 8, smile_y, 16, 10), 0, 3.14, 2)
+    pygame.draw.arc(screen, (180, 50, 50), (head_x - 10, smile_y - 3, 20, 14), 0, 3.14, 3)
+    pygame.draw.circle(screen, (180, 50, 50), (head_x - 5, head_y + 22), 3)
+    pygame.draw.circle(screen, (180, 50, 50), (head_x + 5, head_y + 22), 3)
+    
+    blush_y = head_y + 16
+    pygame.draw.ellipse(screen, (255, 180, 180), (head_x - 15, blush_y, 10, 6))
+    pygame.draw.ellipse(screen, (255, 180, 180), (head_x + 5, blush_y, 10, 6))
     
     arm_angle = math.sin(wave_time * 2) * 20
     
@@ -327,7 +639,20 @@ def draw_surfer(x, y):
     if random.random() < 0.3:
         add_spray_particle(x + surfer_width // 2, y + surfer_height - 30)
 
-def add_spray_particle(x, y):
+# ============================================================================
+# RENDERING FUNCTIONS - PARTICLES
+# ============================================================================
+
+def add_spray_particle(x: int, y: int) -> None:
+    """
+    Create water spray particles at the given position.
+    
+    Used for the continuous spray from the surfer's board as they move.
+    
+    Args:
+        x: X coordinate to spawn spray
+        y: Y coordinate to spawn spray
+    """
     for _ in range(3):
         spray_particles.append({
             'x': x + random.randint(-20, 20),
@@ -338,7 +663,30 @@ def add_spray_particle(x, y):
             'size': random.randint(3, 8)
         })
 
-def draw_spray():
+def add_dodge_splash(x: int, y: int) -> None:
+    """
+    Create a larger splash effect when successfully dodging an obstacle.
+    
+    Args:
+        x: X coordinate for splash center
+        y: Y coordinate for splash center
+    """
+    for _ in range(12):
+        spray_particles.append({
+            'x': x + random.randint(-30, 30),
+            'y': y,
+            'vx': random.uniform(-6, 6),
+            'vy': random.uniform(-10, -3),
+            'life': 35,
+            'size': random.randint(5, 12)
+        })
+
+def draw_spray() -> None:
+    """
+    Update and render all spray particles on screen.
+    
+    Particles fall with gravity and fade out over time with alpha blending.
+    """
     for p in spray_particles[:]:
         p['x'] += p['vx']
         p['y'] += p['vy']
@@ -346,14 +694,29 @@ def draw_spray():
         p['life'] -= 1
         
         if p['life'] > 0:
+            size = max(1, int(p['size']))
             alpha = int(p['life'] / 25 * 200)
-            surf = pygame.Surface((int(p['size'] * 2), int(p['size'] * 2)), pygame.SRCALPHA)
-            pygame.draw.circle(surf, (255, 255, 255, alpha), (int(p['size']), int(p['size'])), int(p['size']))
-            screen.blit(surf, (int(p['x'] - p['size']), int(p['y'] - p['size'])))
+            surf = pygame.Surface((size * 2, size * 2), pygame.SRCALPHA)
+            pygame.draw.circle(surf, (255, 255, 255), (size, size), size)
+            surf.set_alpha(alpha)
+            screen.blit(surf, (int(p['x'] - size), int(p['y'] - size)))
         else:
             spray_particles.remove(p)
 
-def draw_obstacle(obs):
+def draw_obstacle(obs: Dict) -> None:
+    """
+    Render an obstacle on screen.
+    
+    Draws different visual representations based on obstacle type:
+    - 'boat': White/gray boat hull with sail and cabin
+    - 'buoy': Concentric red and white circles
+    - 'rock': Gray ellipse with darker inner shade
+    - 'log': Brown rectangle with wood texture
+    - 'shark': Dark fish shape with dorsal fin and eye
+    
+    Args:
+        obs: Obstacle dictionary with 'type', 'x', 'y', 'width', 'height' keys
+    """
     obs_type = obs['type']
     x, y = obs['x'], obs['y']
     w, h = obs['width'], obs['height']
@@ -373,10 +736,9 @@ def draw_obstacle(obs):
         ])
         
         pygame.draw.circle(screen, (30, 30, 30), (x + w // 2, y + h // 2), 6)
-        
         pygame.draw.rect(screen, (50, 50, 50), (x + w // 2 - 15, y - 20, 30, 20))
         
-    elif obs_type == ' buoy':
+    elif obs_type == 'buoy':
         pygame.draw.circle(screen, RED, (x + w // 2, y + h // 2), w // 2)
         pygame.draw.circle(screen, WHITE, (x + w // 2, y + h // 2), w // 3)
         pygame.draw.circle(screen, RED, (x + w // 2, y + h // 2), w // 5)
@@ -411,7 +773,13 @@ def draw_obstacle(obs):
         
         pygame.draw.circle(screen, BLACK, (x + 15, y + h // 3), 4)
 
-def draw_particles():
+def draw_particles() -> None:
+    """
+    Update and render collision particles.
+    
+    Particles fall with gravity, fade out with alpha blending, and
+    are removed when their life reaches zero.
+    """
     for p in particles[:]:
         p['x'] += p['vx']
         p['y'] += p['vy']
@@ -429,7 +797,16 @@ def draw_particles():
         else:
             particles.remove(p)
 
-def add_collision_particles(x, y):
+def add_collision_particles(x: int, y: int) -> None:
+    """
+    Create explosion-like particles for collision effects.
+    
+    Generates colorful particles that burst outward from impact point.
+    
+    Args:
+        x: X coordinate for collision
+        y: Y coordinate for collision
+    """
     for _ in range(30):
         particles.append({
             'x': x,
@@ -442,7 +819,12 @@ def add_collision_particles(x, y):
             'color': random.choice([RED, ORANGE, YELLOW, WHITE, CYAN])
         })
 
-def draw_hearts():
+def draw_hearts() -> None:
+    """
+    Render life hearts in the top-left corner of the screen.
+    
+    Each red heart represents one remaining life.
+    """
     heart_size = 30
     for i in range(lives):
         x = 15 + i * (heart_size + 15)
@@ -457,7 +839,17 @@ def draw_hearts():
             (x + heart_size, y + heart_size // 3)
         ])
 
-def draw_start_screen():
+# ============================================================================
+# RENDERING FUNCTIONS - SCREENS AND UI
+# ============================================================================
+
+def draw_start_screen() -> None:
+    """
+    Render the game start/title screen.
+    
+    Displays title, instructions (in current language), and waiting for
+    player to press ENTER to begin.
+    """
     draw_sky()
     draw_ocean()
     
@@ -478,11 +870,11 @@ def draw_start_screen():
     screen.blit(subtitle, (WIDTH // 2 - subtitle.get_width() // 2, HEIGHT // 2 - 90))
     
     instructions = [
-        "Pfeiltasten HOCH/UNTEN zum Bewegen",
-        "Weiche den Gegenständen aus!",
-        "Sammle 1000 Punkte um zu gewinnen",
+        translate('arrow_keys'),
+        translate('dodge_objects'),
+        translate('win_condition'),
         "",
-        "Drücke ENTER zum Starten"
+        translate('press_enter')
     ]
     
     for i, text in enumerate(instructions):
@@ -490,7 +882,20 @@ def draw_start_screen():
         inst = font.render(text, True, color)
         screen.blit(inst, (WIDTH // 2 - inst.get_width() // 2, HEIGHT // 2 - 30 + i * 40))
 
-def get_difficulty():
+# ============================================================================
+# GAME LOGIC FUNCTIONS
+# ============================================================================
+
+def get_difficulty() -> Tuple[float, int]:
+    """
+    Calculate current difficulty based on score.
+    
+    Progressively increases obstacle speed and spawn rate as player
+    accumulates points. Returns a tuple of (speed_multiplier, spawn_rate).
+    
+    Returns:
+        Tuple[float, int]: (obstacle_speed_multiplier, spawn_interval)
+    """
     global difficulty_level
     if score < 150:
         difficulty_level = 1
@@ -511,7 +916,13 @@ def get_difficulty():
         difficulty_level = 6
         return 12.0, 20
 
-def reset_game():
+def reset_game() -> None:
+    """
+    Reset all game state for a new game.
+    
+    Clears obstacles, resets player position, lives, and score.
+    Re-initializes the environment effects.
+    """
     global surfer_x, surfer_y, obstacles, lives, score, game_over, won, spawn_timer, particles, spray_particles, game_time
     surfer_x = 150
     surfer_y = HEIGHT // 2 + 100
@@ -526,12 +937,85 @@ def reset_game():
     game_time = 0
     init_environment()
 
+# ============================================================================
+# MAIN GAME LOOP
+# ============================================================================
+
 init_environment()
+
+# Language selection screen before game starts
+selected_language_idx = 1  # Default to German
+languages_list = [('en', 'English'), ('de', 'Deutsch'), ('es', 'Español')]
 
 running = True
 music_playing = False
+language_selection_done = False
 
+# Language selection loop
+while not language_selection_done and running:
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+            language_selection_done = True
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_q:
+                running = False
+                language_selection_done = True
+            if event.key == pygame.K_UP:
+                selected_language_idx = (selected_language_idx - 1) % 3
+                if menu_select_sound:
+                    menu_select_sound.play()
+            if event.key == pygame.K_DOWN:
+                selected_language_idx = (selected_language_idx + 1) % 3
+                if menu_select_sound:
+                    menu_select_sound.play()
+            if event.key == pygame.K_RETURN:
+                CURRENT_LANGUAGE[0] = languages_list[selected_language_idx][0]
+                if menu_select_sound:
+                    menu_select_sound.play()
+                language_selection_done = True
+    
+    # Draw language selection screen
+    draw_sky()
+    draw_ocean()
+    
+    title = big_font.render(translate('select_language'), True, YELLOW)
+    title_outline = big_font.render(translate('select_language'), True, BLACK)
+    
+    box = pygame.Surface((500, 350), pygame.SRCALPHA)
+    pygame.draw.rect(box, (0, 30, 80, 200), box.get_rect(), border_radius=25)
+    screen.blit(box, (WIDTH // 2 - 250, HEIGHT // 2 - 175))
+    
+    pygame.draw.rect(screen, YELLOW, (WIDTH // 2 - 250, HEIGHT // 2 - 175, 500, 350), 4, border_radius=25)
+    
+    for ox, oy in [(4, 4), (-4, -4), (4, -4), (-4, 4)]:
+        screen.blit(title_outline, (WIDTH // 2 - title.get_width() // 2 + ox, HEIGHT // 2 - 120 + oy))
+    screen.blit(title, (WIDTH // 2 - title.get_width() // 2, HEIGHT // 2 - 120))
+    
+    for i, (lang_code, lang_name) in enumerate(languages_list):
+        color = ORANGE if i == selected_language_idx else WHITE
+        y_pos = HEIGHT // 2 - 20 + i * 60
+        lang_text = big_font.render(lang_name, True, color)
+        screen.blit(lang_text, (WIDTH // 2 - lang_text.get_width() // 2, y_pos))
+        
+        if i == selected_language_idx:
+            pointer = font.render("►", True, YELLOW)
+            screen.blit(pointer, (WIDTH // 2 - lang_text.get_width() // 2 - 50, y_pos + 15))
+    
+    pygame.display.flip()
+    clock.tick(60)
+
+# Main game loop
 while running:
+    """
+    Main game loop processes:
+    1. Event handling (quit, start, restart, input)
+    2. Game logic (movement, obstacle spawning, collision detection)
+    3. Difficulty scaling (based on score)
+    4. Rendering (all game elements and UI)
+    5. Frame timing (60 FPS)
+    """
+    # Handle input events
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             running = False
@@ -549,26 +1033,35 @@ while running:
     wave_time += 0.05
     game_time += 1
     
+    # Render start screen or game
     if not game_started:
         draw_start_screen()
     else:
         draw_sky()
         draw_ocean()
         
+        # Active gameplay
         if not game_over and not won:
+            # Player movement
             keys = pygame.key.get_pressed()
             if keys[pygame.K_UP] and surfer_y > HEIGHT // 2 + 50:
                 surfer_y -= surfer_speed
             if keys[pygame.K_DOWN] and surfer_y < HEIGHT - 80:
                 surfer_y += surfer_speed
+            if keys[pygame.K_LEFT] and surfer_x > 0:
+                surfer_x -= surfer_speed
+            if keys[pygame.K_RIGHT] and surfer_x < WIDTH - surfer_width:
+                surfer_x += surfer_speed
             
+            # Get current difficulty settings
             speed_mult, spawn_rate_current = get_difficulty()
             
+            # Spawn new obstacles
             spawn_timer += 1
             if spawn_timer >= spawn_rate_current:
                 spawn_timer = 0
                 
-                obs_types = ['boat', ' buoy', 'rock', 'log']
+                obs_types = ['boat', 'buoy', 'rock', 'log']
                 if difficulty_level >= 2:
                     obs_types.append('shark')
                 
@@ -592,17 +1085,22 @@ while running:
                     'speed': speed_mult * random.uniform(0.9, 1.1)
                 })
             
+            # Update obstacles
             for obs in obstacles[:]:
                 obs['x'] -= obs['speed']
                 
                 if obs['x'] < -100:
                     obstacles.remove(obs)
                     score += 10
+                    if dodge_sound:
+                        dodge_sound.play()
+                    add_dodge_splash(surfer_x + surfer_width // 2, surfer_y + surfer_height - 20)
             
+            # Collision detection
             surfer_rect = pygame.Rect(surfer_x + 15, surfer_y + 20, surfer_width - 30, surfer_height - 50)
             
             for obs in obstacles[:]:
-                obs_rect = pygame.Rect(obs['y'] + 8, obs['x'] + 8, obs['width'] - 16, obs['height'] - 16)
+                obs_rect = pygame.Rect(obs['x'] + 8, obs['y'] + 8, obs['width'] - 16, obs['height'] - 16)
                 
                 if surfer_rect.colliderect(obs_rect):
                     add_collision_particles(surfer_x + surfer_width // 2, surfer_y + surfer_height // 2)
@@ -615,9 +1113,11 @@ while running:
                     if lives <= 0:
                         game_over = True
             
+            # Check win condition
             if score >= 1000:
                 won = True
         
+        # Render game elements
         draw_spray()
         
         for obs in obstacles:
@@ -628,8 +1128,9 @@ while running:
         
         draw_hearts()
         
+        # Render score display
         score_text = font.render(f"{score}", True, WHITE)
-        score_label = small_font.render("PUNKTE", True, WHITE)
+        score_label = small_font.render(translate('points'), True, WHITE)
         
         pygame.draw.rect(screen, (0, 0, 0, 150), (WIDTH - 140, 8, 130, 55), border_radius=12)
         pygame.draw.rect(screen, YELLOW, (WIDTH - 140, 8, 130, 55), 3, border_radius=12)
@@ -637,24 +1138,27 @@ while running:
         screen.blit(score_text, (WIDTH - 75 - score_text.get_width() // 2, 15))
         screen.blit(score_label, (WIDTH - 75 - score_label.get_width() // 2, 48))
         
+        # Render difficulty level
         diff_colors = [WHITE, GREEN, YELLOW, ORANGE, RED, (255, 0, 100)]
         diff_color = diff_colors[min(difficulty_level - 1, 5)]
-        diff_text = small_font.render(f"STUFE {difficulty_level}", True, diff_color)
+        diff_text = small_font.render(f"{translate('level')} {difficulty_level}", True, diff_color)
         screen.blit(diff_text, (WIDTH - 115, 72))
         
+        # Game over screen
         if game_over:
             overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
             overlay.fill((0, 0, 0, 170))
             screen.blit(overlay, (0, 0))
             
-            over_text = big_font.render("WIPEOUT!", True, RED)
-            score_final = font.render(f"Endpunktzahl: {score}", True, WHITE)
-            restart_text = font.render("Drücke R für Neustart oder Q zum Beenden", True, YELLOW)
+            over_text = big_font.render(translate('wipeout'), True, RED)
+            score_final = font.render(f"{translate('final_score')} {score}", True, WHITE)
+            restart_text = font.render(translate('restart_prompt'), True, YELLOW)
             
             screen.blit(over_text, (WIDTH // 2 - over_text.get_width() // 2, HEIGHT // 2 - 70))
             screen.blit(score_final, (WIDTH // 2 - score_final.get_width() // 2, HEIGHT // 2 + 10))
             screen.blit(restart_text, (WIDTH // 2 - restart_text.get_width() // 2, HEIGHT // 2 + 70))
         
+        # Victory screen
         if won:
             overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
             overlay.fill((0, 0, 0, 100))
@@ -666,14 +1170,14 @@ while running:
                 pygame.draw.circle(screen, random.choice([YELLOW, WHITE, ORANGE, PINK, CYAN]), 
                                  (rx, ry), random.randint(2, 10))
             
-            win_text = big_font.render("AWESOME!", True, YELLOW)
-            win_outline = big_font.render("AWESOME!", True, BLACK)
+            win_text = big_font.render(translate('awesome'), True, YELLOW)
+            win_outline = big_font.render(translate('awesome'), True, BLACK)
             
             screen.blit(win_outline, (WIDTH // 2 - win_text.get_width() // 2 + 4, HEIGHT // 2 - 70 + 4))
             screen.blit(win_text, (WIDTH // 2 - win_text.get_width() // 2, HEIGHT // 2 - 70))
             
-            score_final = font.render(f"Punktzahl: {score}", True, WHITE)
-            restart_text = font.render("Drücke R für Neustart oder Q zum Beenden", True, WHITE)
+            score_final = font.render(f"{translate('score')} {score}", True, WHITE)
+            restart_text = font.render(translate('restart_prompt'), True, WHITE)
             
             screen.blit(score_final, (WIDTH // 2 - score_final.get_width() // 2, HEIGHT // 2 + 10))
             screen.blit(restart_text, (WIDTH // 2 - restart_text.get_width() // 2, HEIGHT // 2 + 70))
